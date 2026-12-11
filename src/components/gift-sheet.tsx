@@ -1,11 +1,12 @@
 "use client";
 
 import { ChevronDown, Link2, Loader2, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchLinkPreviewAction } from "@/app/actions";
 import {
   extractDomain,
   formatStoreFromDomain,
+  parseProductUrl,
   STATUS_LABELS,
   STATUS_ORDER,
   type Gift,
@@ -59,7 +60,10 @@ export function GiftSheet({
   const [needsVote, setNeedsVote] = useState<boolean>(gift?.needsVote ?? false);
   const [hidingSpot, setHidingSpot] = useState(gift?.hidingSpot || "");
   const [notes, setNotes] = useState(gift?.notes || "");
-  const [previewPending, startPreview] = useTransition();
+  const [previewPending, setPreviewPending] = useState(false);
+  const [previewMessage, setPreviewMessage] = useState("");
+  const previewRequest = useRef(0);
+  const lastPreviewUrl = useRef(parseProductUrl(gift?.url || "")?.href || "");
   const [saving, setSaving] = useState(false);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -73,22 +77,58 @@ export function GiftSheet({
 
   function handleUrlChange(nextUrl: string) {
     setUrl(nextUrl);
-    const domain = extractDomain(nextUrl);
-    if (domain && !store.trim()) {
-      setStore(formatStoreFromDomain(domain));
-    }
+    previewRequest.current += 1;
+    lastPreviewUrl.current = "";
+    setPreviewPending(false);
+    setPreviewMessage("");
   }
 
-  function handleFetchPreview(targetUrl?: string) {
-    const candidate = (targetUrl ?? url).trim();
-    if (!candidate) return;
-    startPreview(async () => {
-      const info = await fetchLinkPreviewAction(candidate);
-      if (info.url) setUrl(info.url);
-      if (info.title && !title.trim()) setTitle(info.title);
-      if (info.store && !store.trim()) setStore(info.store);
-      if (info.price && !priceStr.trim()) setPriceStr(info.price);
-    });
+  async function handleFetchPreview(rawUrl: string, retry = false) {
+    const candidate = parseProductUrl(rawUrl);
+    if (!candidate) {
+      if (rawUrl.trim()) setPreviewMessage("Enter a complete product link.");
+      return;
+    }
+    if (lastPreviewUrl.current === candidate.href && !retry) return;
+    if (lastPreviewUrl.current === candidate.href && previewPending) return;
+
+    const request = ++previewRequest.current;
+    lastPreviewUrl.current = candidate.href;
+    setUrl(candidate.href);
+    setPreviewPending(true);
+    setPreviewMessage("");
+    try {
+      const info = await fetchLinkPreviewAction(candidate.href);
+      if (request !== previewRequest.current) return;
+
+      const currency = currencySymbol === "£" ? "GBP" : currencySymbol === "€" ? "EUR" :
+        currencySymbol === "$" ? "USD" : "";
+      const priceMatches = !info.priceCurrency || !currency || info.priceCurrency === currency;
+      const price = priceMatches ? info.price : "";
+      if (info.title) setTitle((current) => current.trim() ? current : info.title);
+      if (info.store) setStore((current) => current.trim() ? current : info.store);
+      if (price) setPriceStr((current) => current.trim() ? current : price);
+
+      if (info.source === "link") {
+        setPreviewMessage(price
+          ? "Suggested name from the link. Check it against the product page."
+          : "Suggested name from the link. Check it against the product page and enter the price.");
+      } else if (!info.title && !price) {
+        setPreviewMessage("The retailer didn’t provide details. The link is ready to save. You can add the name and price yourself.");
+      } else if (!priceMatches && info.price) {
+        setPreviewMessage(`The retailer lists the price in ${info.priceCurrency}. Enter an amount in ${currency}.`);
+      } else if (!info.title || !price) {
+        setPreviewMessage(info.title ? "Couldn’t import the price. You can enter it manually." : "Couldn’t import the product name.");
+      } else {
+        setPreviewMessage("Product details found.");
+      }
+    } catch {
+      if (request === previewRequest.current) {
+        setPreviewMessage("Couldn’t import details right now. The link is ready to save.");
+      }
+    } finally {
+      if (request === previewRequest.current) setPreviewPending(false);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -265,11 +305,15 @@ export function GiftSheet({
                   type="url"
                   value={url}
                   onChange={(e) => handleUrlChange(e.target.value)}
+                  onBlur={(e) => void handleFetchPreview(e.currentTarget.value)}
                   onPaste={(e) => {
-                    const pasted = e.clipboardData.getData("text");
-                    if (pasted.startsWith("http")) {
-                      setTimeout(() => handleFetchPreview(pasted), 30);
-                    }
+                    const pasted = e.clipboardData.getData("text/plain").trim();
+                    const links = pasted.match(/https?:\/\/[^\s]+/gi);
+                    const candidate = parseProductUrl(pasted) ||
+                      (links?.length === 1 ? parseProductUrl(links[0]) : null);
+                    if (!candidate) return;
+                    e.preventDefault();
+                    void handleFetchPreview(candidate.href);
                   }}
                   placeholder="https://..."
                   className="gift-field flex-1 min-w-0"
@@ -277,7 +321,7 @@ export function GiftSheet({
                 <button
                   type="button"
                   disabled={!url.trim() || previewPending}
-                  onClick={() => handleFetchPreview()}
+                  onClick={() => void handleFetchPreview(url, true)}
                   className="gift-import"
                 >
                   {previewPending ? (
@@ -285,6 +329,9 @@ export function GiftSheet({
                   ) : null}
                   <span>{previewPending ? "Fetching" : "Fetch info"}</span>
                 </button>
+              </div>
+              <div role="status">
+                {previewMessage && <p className="text-xs leading-relaxed text-[var(--muted)]">{previewMessage}</p>}
               </div>
             </div>
 

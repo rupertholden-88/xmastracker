@@ -74,19 +74,37 @@ export function formatMoney(cents: number, currency = "£"): string {
   return `${currency}${formatted}`;
 }
 
-export function extractDomain(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return "";
+export function parseProductUrl(rawUrl: string): URL | null {
+  const text = rawUrl.trim();
+  if (!text || /\s/.test(text)) return null;
+
   try {
-    const parsed = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
-    return parsed.hostname.replace(/^www\./, "");
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+    if (
+      (url.protocol !== "https:" && url.protocol !== "http:") ||
+      url.username || url.password || !url.hostname.includes(".")
+    ) {
+      return null;
+    }
+    return url;
   } catch {
-    return "";
+    return null;
   }
+}
+
+export function extractDomain(rawUrl: string): string {
+  return parseProductUrl(rawUrl)?.hostname.replace(/^www\./, "") || "";
+}
+
+export function isAmazonDomain(domain: string): boolean {
+  return /(?:^|\.)amazon\.(?:co\.(?:uk|jp|za)|com(?:\.(?:au|be|br|mx|tr|sg))?|ca|de|es|fr|ie|in|it|nl|pl|se|ae|sa|eg)$/i.test(domain);
 }
 
 export function formatStoreFromDomain(domain: string): string {
   if (!domain) return "";
+  if (isAmazonDomain(domain) || domain === "amzn.to" || domain === "amzn.eu" || domain === "a.co") {
+    return "Amazon";
+  }
   const root = domain.split(".")[0] || domain;
   return root.charAt(0).toUpperCase() + root.slice(1);
 }
