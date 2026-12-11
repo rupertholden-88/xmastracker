@@ -2,8 +2,17 @@ import { localRepo } from "./local-repo";
 import { postgresRepo } from "./postgres-repo";
 import type { TrackerRepository } from "./repo-types";
 
+export function getDatabaseUrl(): string {
+  return (
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.NEON_DATABASE_URL ||
+    ""
+  ).trim();
+}
+
 export function isDatabaseConfigured(): boolean {
-  return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim().length > 0);
+  return getDatabaseUrl().length > 0;
 }
 
 export function getRepository(): TrackerRepository {
