@@ -36,14 +36,17 @@ import { HomeTab } from "./home-tab";
 
 type TabId = "home" | "gifts" | "budgets";
 
-function getDaysToChristmas(year: number): string {
+function getCountdownBadge(selectedYear: number, activeYear: number): string {
+  if (selectedYear !== activeYear) {
+    return `${selectedYear} archive`;
+  }
   const now = new Date();
   const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const xmasUtc = Date.UTC(year, 11, 25);
+  const xmasUtc = Date.UTC(selectedYear, 11, 25);
   const diffDays = Math.round((xmasUtc - todayUtc) / 86_400_000);
-  if (diffDays === 0) return "Today";
+  if (diffDays === 0) return "Xmas Day";
   if (diffDays > 0) return `${diffDays}d left`;
-  return `${year}`;
+  return "Wrapped up";
 }
 
 export function TrackerApp({
@@ -254,7 +257,11 @@ export function TrackerApp({
     setSheetOpen(true);
   }
 
-  const countdownLabel = getDaysToChristmas(selectedYear);
+  const isArchiveView = selectedYear !== snapshot.settings.activeYear;
+  const countdownLabel = getCountdownBadge(
+    selectedYear,
+    snapshot.settings.activeYear
+  );
 
   return (
     <div className="min-h-dvh bg-[var(--bg)] flex justify-center">
@@ -268,7 +275,7 @@ export function TrackerApp({
                 strokeWidth={1.75}
               />
               <span className="text-sm font-bold tracking-tight">
-                Xmas {selectedYear}
+                Present Tracker
               </span>
               <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--surface)] border border-[var(--border)] text-[var(--muted)]">
                 {countdownLabel}
@@ -279,7 +286,7 @@ export function TrackerApp({
                 ? "Shared Family Overview"
                 : activeTab === "gifts"
                   ? `${snapshot.gifts.length} gift${snapshot.gifts.length === 1 ? "" : "s"} tracked`
-                  : "Budgets, Recipients & Setup"}
+                  : "Budgets, Recipients & Years"}
             </p>
           </div>
 
@@ -318,6 +325,22 @@ export function TrackerApp({
             </button>
           </div>
         </header>
+
+        {/* Archive Year Banner (only shown when browsing a past/other year) */}
+        {isArchiveView && (
+          <div className="bg-[var(--surface)] border-b border-[var(--border)] px-4 py-2 flex items-center justify-between gap-2 text-xs">
+            <span className="text-[var(--muted)]">
+              Viewing <strong className="text-[var(--fg)]">{selectedYear}</strong> list
+            </span>
+            <button
+              type="button"
+              onClick={() => router.push("/")}
+              className="font-semibold text-[var(--primary)]"
+            >
+              Back to current →
+            </button>
+          </div>
+        )}
 
         {/* Offline Banner */}
         {!isOnline && (

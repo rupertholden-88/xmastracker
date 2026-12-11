@@ -176,7 +176,7 @@ export function HomeTab({
         {recipients.length === 0 ? (
           <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 text-center space-y-3">
             <p className="text-xs text-[var(--muted)]">
-              Your {settings.activeYear} list is clean and ready. Add the people you&apos;re buying for and your household shoppers to get started.
+              Your gift list is clean and ready. Add the people you&apos;re buying for and your household shoppers to get started.
             </p>
             <button
               type="button"

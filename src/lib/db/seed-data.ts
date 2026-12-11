@@ -1,6 +1,6 @@
 import type { AppSettings, Gift, Member, Recipient } from "../types";
 
-export const DEFAULT_YEAR = 2026;
+export const DEFAULT_YEAR = new Date().getFullYear();
 
 export interface SeedPayload {
   settings: AppSettings;

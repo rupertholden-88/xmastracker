@@ -160,9 +160,7 @@ export function BudgetsTab({
       {/* Recipients & Caps */}
       <section className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">
-            Recipients ({selectedYear})
-          </h2>
+          <h2 className="text-sm font-semibold">Recipients</h2>
           <span className="text-xs text-[var(--muted)]">Edit cap inline</span>
         </div>
 
@@ -310,22 +308,54 @@ export function BudgetsTab({
         </form>
       </section>
 
-      {/* Year Rollover */}
+      {/* Organise by Year */}
       <section className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Year Archive &amp; Rollover</h2>
-          <select
-            value={selectedYear}
-            onChange={(e) => onSelectYear(Number(e.target.value))}
-            className="px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs font-semibold"
-          >
-            {availableYears.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+        <div>
+          <h2 className="text-sm font-semibold">Organise by Year</h2>
+          <p className="text-xs text-[var(--muted)] mt-0.5">
+            Switch between past and future Christmases or roll your recipients into a new year.
+          </p>
         </div>
+
+        <div className="flex flex-wrap gap-2">
+          {availableYears.map((y) => {
+            const isSelected = y === selectedYear;
+            const isCurrent = y === settings.activeYear;
+            return (
+              <button
+                key={y}
+                type="button"
+                onClick={() => onSelectYear(y)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
+                  isSelected
+                    ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
+                    : "bg-[var(--surface)] text-[var(--fg)] border-[var(--border)]"
+                }`}
+              >
+                {y}
+                {isCurrent ? " • Current" : ""}
+              </button>
+            );
+          })}
+        </div>
+
+        {selectedYear !== settings.activeYear && (
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() =>
+              startTransition(async () => {
+                await updateSettingsAction({ activeYear: selectedYear });
+                onSelectYear(selectedYear);
+                onNotify(`Set ${selectedYear} as the default active year`);
+              })
+            }
+            className="w-full py-2 px-3 rounded-xl bg-[var(--surface)] border border-[var(--primary)] text-[var(--primary)] text-xs font-semibold"
+          >
+            Set {selectedYear} as default active year
+          </button>
+        )}
+
         <button
           type="button"
           disabled={isPending}
@@ -334,8 +364,8 @@ export function BudgetsTab({
         >
           <CalendarPlus className="w-4 h-4 text-[var(--primary)]" strokeWidth={1.75} />
           <span>
-            Start {Math.max(...availableYears, settings.activeYear) + 1} with
-            existing recipients
+            Start {Math.max(...availableYears, settings.activeYear) + 1} season
+            (copy recipients)
           </span>
         </button>
       </section>
