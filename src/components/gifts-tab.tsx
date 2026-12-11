@@ -7,7 +7,7 @@ import {
   Gift as GiftIcon,
   Link2,
   MapPin,
-  RefreshCw,
+  ChevronRight,
   Search,
   Sparkles,
   ThumbsDown,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import {
+  computeInitials,
   extractDomain,
   formatMoney,
   giftIsAgreedIdea,
@@ -28,7 +29,7 @@ import {
   type Recipient,
   type VoteValue,
 } from "@/lib/types";
-import { statusChipClasses, StatusIcon } from "./status-helpers";
+import { StatusIcon } from "./status-helpers";
 
 export function GiftsTab({
   gifts,
@@ -107,8 +108,8 @@ export function GiftsTab({
   ];
 
   return (
-    <div className="p-4 pb-28 space-y-3">
-      <div className="flex gap-2">
+    <div className="gift-list">
+      <div className="gift-toolbar">
         <div className="relative flex-1 min-w-0">
           <Search
             className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -116,16 +117,18 @@ export function GiftsTab({
           />
           <input
             type="search"
+            aria-label="Search gifts"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search gift, store, link..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-base sm:text-sm"
+            className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-base sm:text-sm min-h-11"
           />
         </div>
         <select
+          aria-label="Filter by recipient"
           value={recipientFilter}
           onChange={(e) => onChangeRecipientFilter(e.target.value)}
-          className="px-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-medium shrink-0"
+          className="px-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-base sm:text-sm font-medium max-w-[46%] min-h-11"
         >
           <option value="all">Everyone</option>
           {recipients.map((r) => (
@@ -136,7 +139,7 @@ export function GiftsTab({
         </select>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+      <div className="flex flex-wrap gap-2">
         {filterChips.map((chip) => {
           const active = statusFilter === chip.id;
           return (
@@ -144,7 +147,8 @@ export function GiftsTab({
               key={chip.id}
               type="button"
               onClick={() => onChangeStatusFilter(chip.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition ${
+              aria-pressed={active}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-9 rounded-full text-xs font-semibold whitespace-nowrap border transition ${
                 active
                   ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
                   : "bg-[var(--card)] text-[var(--fg)] border-[var(--border)]"
@@ -164,11 +168,11 @@ export function GiftsTab({
           </div>
           <div className="text-sm font-semibold">No matching gifts</div>
           <p className="text-xs text-[var(--muted)]">
-            Try clearing filters or tap + to add a present or idea link.
+            Try a different filter or add a gift.
           </p>
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="gift-grid">
           {filtered.map((g) => {
             const recipient = recipientMap.get(g.recipientId);
             const updater = g.updatedByMemberId
@@ -186,36 +190,17 @@ export function GiftsTab({
             return (
               <article
                 key={g.id}
-                className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5"
+                className="dashboard-panel gift-card"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--surface)] border border-[var(--border)]">
-                        {recipient?.name || "Recipient"}
-                      </span>
-                      {g.store && (
-                        <span className="text-xs text-[var(--muted)]">
-                          {g.store}
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="text-sm font-semibold mt-1 leading-snug">
-                      {g.title}
-                    </h3>
+                <div className="gift-card-heading">
+                  <span className="recipient-avatar" data-group={recipient?.groupLabel} aria-hidden="true">
+                    {recipient ? computeInitials(recipient.name) : <GiftIcon size={18} />}
+                  </span>
+                  <div className="gift-card-name">
+                    <h2>{g.title}</h2>
+                    <p>{[recipient?.name || "Recipient", g.store].filter(Boolean).join(" · ")}</p>
                   </div>
-                  <div className="text-right shrink-0">
-                    <div className="text-sm font-bold tabular-nums">
-                      {formatMoney(g.priceCents, currencySymbol)}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onEditGift(g)}
-                      className="text-xs text-[var(--link)] font-medium mt-0.5"
-                    >
-                      Edit
-                    </button>
-                  </div>
+                  <strong className="gift-card-price">{formatMoney(g.priceCents, currencySymbol)}</strong>
                 </div>
 
                 {g.url && (
@@ -233,7 +218,7 @@ export function GiftsTab({
 
                 {/* Opt-in voting block: ONLY for ideas with needsVote === true */}
                 {g.status === "idea" && g.needsVote && (
-                  <div className="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-2.5 space-y-2">
+                  <div className="gift-voting">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {members.map((m) => {
@@ -290,7 +275,7 @@ export function GiftsTab({
                         <button
                           type="button"
                           onClick={() => onToggleNeedsVote(g, false)}
-                          className="text-xs text-[var(--muted)] underline"
+                          className="text-xs text-[var(--muted)] underline underline-offset-2 min-h-8"
                         >
                           Skip vote
                         </button>
@@ -303,9 +288,10 @@ export function GiftsTab({
                         onClick={() =>
                           onCastVote(g, myVote === "like" ? null : "like")
                         }
-                        className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition flex items-center justify-center gap-1.5 ${
+                        aria-pressed={myVote === "like"}
+                        className={`min-h-10 px-2.5 rounded-lg text-xs font-semibold border transition flex items-center justify-center gap-1.5 ${
                           myVote === "like"
-                            ? "bg-[var(--success)] text-white border-[var(--success)]"
+                            ? "bg-[var(--accent-surface)] text-[var(--accent-text)] border-[var(--success)]"
                             : "bg-[var(--card)] border-[var(--border)] text-[var(--fg)]"
                         }`}
                       >
@@ -317,9 +303,10 @@ export function GiftsTab({
                         onClick={() =>
                           onCastVote(g, myVote === "dislike" ? null : "dislike")
                         }
-                        className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition flex items-center justify-center gap-1.5 ${
+                        aria-pressed={myVote === "dislike"}
+                        className={`min-h-10 px-2.5 rounded-lg text-xs font-semibold border transition flex items-center justify-center gap-1.5 ${
                           myVote === "dislike"
-                            ? "bg-[var(--danger)] text-white border-[var(--danger)]"
+                            ? "bg-[var(--bought-surface)] text-[var(--bought-text)] border-[var(--danger)]"
                             : "bg-[var(--card)] border-[var(--border)] text-[var(--fg)]"
                         }`}
                       >
@@ -350,40 +337,35 @@ export function GiftsTab({
                   </div>
                 )}
 
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                <div className="gift-card-footer">
+                  <div className="gift-card-support">
                     {updater && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="w-5 h-5 rounded-full bg-[var(--surface)] border border-[var(--border)] text-xs font-semibold text-[var(--fg)] flex items-center justify-center">
-                          {updater.initials}
-                        </span>
-                        <span>By {updater.name}</span>
-                      </span>
+                      <span className="text-xs text-[var(--muted)]">By {updater.name}</span>
                     )}
                     {g.status === "idea" && !g.needsVote && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleNeedsVote(g, true)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--fg)]"
-                      >
-                        <Vote className="w-3 h-3" strokeWidth={1.75} />
+                      <button type="button" onClick={() => onToggleNeedsVote(g, true)} className="gift-action">
+                        <Vote size={14} strokeWidth={1.75} aria-hidden="true" />
                         <span>Ask partner</span>
                       </button>
                     )}
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onCycleStatus(g)}
-                    title="Tap to advance status"
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 active:scale-95 transition ${statusChipClasses(
-                      g.status
-                    )}`}
-                  >
-                    <StatusIcon status={g.status} className="w-3.5 h-3.5" />
-                    <span>{STATUS_LABELS[g.status]}</span>
-                    <RefreshCw className="w-3 h-3 opacity-70" strokeWidth={1.75} />
-                  </button>
+                  <div className="gift-card-actions">
+                    <button type="button" onClick={() => onEditGift(g)} className="gift-action">
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onCycleStatus(g)}
+                      title="Advance gift status"
+                      aria-label={`${STATUS_LABELS[g.status]}. Advance status for ${g.title}`}
+                      data-status={g.status}
+                      className="gift-status"
+                    >
+                      <StatusIcon status={g.status} className="size-4 shrink-0" />
+                      <span>{STATUS_LABELS[g.status]}</span>
+                      <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               </article>
             );

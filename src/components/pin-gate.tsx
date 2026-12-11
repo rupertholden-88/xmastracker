@@ -1,6 +1,6 @@
 "use client";
 
-import { Delete, Lock, TreePine } from "lucide-react";
+import { Delete, Gift, Lock } from "lucide-react";
 import { useState, useTransition } from "react";
 import { unlockHouseholdAction } from "@/app/actions";
 import type { Member } from "@/lib/types";
@@ -42,14 +42,14 @@ export function PinGate({
   }
 
   return (
-    <main className="min-h-dvh flex items-center justify-center p-4 bg-[var(--bg)]">
-      <div className="w-full max-w-sm bg-[var(--card)] border border-[var(--border)] rounded-3xl p-6 shadow-sm space-y-6">
+    <main className="pin-screen">
+      <div className="pin-card w-full max-w-sm bg-[var(--card)] border border-[var(--border)] rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-[var(--primary)]">
-            <TreePine className="w-6 h-6" strokeWidth={1.75} />
+          <div className="brand-mark mx-auto w-12! h-12!">
+            <Gift className="w-6 h-6" strokeWidth={1.75} aria-hidden="true" />
           </div>
-          <h1 className="text-lg font-bold tracking-tight">Xmas Present Tracker</h1>
-          <p className="text-xs text-[var(--muted)]">
+          <h1>Present Tracker</h1>
+          <p className="text-sm text-[var(--muted)]">
             Enter your household PIN to unlock the shared list
           </p>
         </div>
@@ -67,19 +67,14 @@ export function PinGate({
                     key={m.id}
                     type="button"
                     onClick={() => setSelectedMemberId(m.id)}
+                    aria-pressed={active}
                     className={`inline-flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full text-xs font-medium border transition ${
                       active
                         ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
                         : "bg-[var(--surface)] text-[var(--fg)] border-[var(--border)]"
                     }`}
                   >
-                    <span
-                      className={`w-5 h-5 rounded-full text-xs font-bold flex items-center justify-center ${
-                        active
-                          ? "bg-[var(--card)] text-[var(--fg)]"
-                          : "bg-[var(--card)] text-[var(--fg)]"
-                      }`}
-                    >
+                    <span className="w-5 h-5 rounded-full bg-[var(--card)] text-[var(--fg)] text-xs font-bold grid place-items-center">
                       {m.initials}
                     </span>
                     <span>{m.name}</span>
@@ -103,7 +98,7 @@ export function PinGate({
               />
             ))}
           </div>
-          <div className="h-4 text-center text-xs font-medium text-[var(--danger)]">
+          <div role="alert" className="h-4 text-center text-xs font-medium text-[var(--danger)]">
             {error}
           </div>
         </div>
@@ -155,6 +150,7 @@ export function PinGate({
         >
           <input
             type="password"
+            aria-label="Household passphrase"
             value={pin}
             onChange={(e) => {
               setPin(e.target.value);

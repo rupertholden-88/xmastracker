@@ -3,10 +3,9 @@
 import {
   ArrowLeftRight,
   Gift as GiftIcon,
-  Home,
+  LayoutDashboard,
   Lock,
   Plus,
-  TreePine,
   Wallet,
   WifiOff,
 } from "lucide-react";
@@ -22,6 +21,7 @@ import {
   upsertGiftAction,
 } from "@/app/actions";
 import {
+  computeInitials,
   giftNeedsMemberVote,
   STATUS_LABELS,
   STATUS_ORDER,
@@ -36,6 +36,12 @@ import { HomeTab } from "./home-tab";
 
 type TabId = "home" | "gifts" | "budgets";
 
+const tabs = [
+  { id: "home", label: "Overview", icon: LayoutDashboard },
+  { id: "gifts", label: "Gifts", icon: GiftIcon },
+  { id: "budgets", label: "Budgets", icon: Wallet },
+] as const;
+
 function getCountdownBadge(selectedYear: number, activeYear: number): string {
   if (selectedYear !== activeYear) {
     return `${selectedYear} archive`;
@@ -45,7 +51,7 @@ function getCountdownBadge(selectedYear: number, activeYear: number): string {
   const xmasUtc = Date.UTC(selectedYear, 11, 25);
   const diffDays = Math.round((xmasUtc - todayUtc) / 86_400_000);
   if (diffDays === 0) return "Xmas Day";
-  if (diffDays > 0) return `${diffDays}d left`;
+  if (diffDays > 0) return `${diffDays} day${diffDays === 1 ? "" : "s"} to Christmas`;
   return "Wrapped up";
 }
 
@@ -131,6 +137,11 @@ export function TrackerApp({
   const unvotedCount = snapshot.gifts.filter((g) =>
     giftNeedsMemberVote(g, activeMember?.id || null)
   ).length;
+
+  function selectTab(tab: TabId) {
+    setActiveTab(tab);
+    window.scrollTo({ top: 0 });
+  }
 
   function showToast(message: string, undo?: () => void) {
     setToast({ message, undo });
@@ -264,49 +275,55 @@ export function TrackerApp({
   );
 
   return (
-    <div className="min-h-dvh bg-[var(--bg)] flex justify-center">
-      <div className="w-full max-w-md min-h-dvh bg-[var(--bg)] relative flex flex-col">
-        {/* Sticky Mobile App Header */}
-        <header className="sticky top-0 z-20 bg-[var(--card)]/95 backdrop-blur border-b border-[var(--border)] px-4 py-3 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <TreePine
-                className="w-4 h-4 text-[var(--primary)] shrink-0"
-                strokeWidth={1.75}
-              />
-              <span className="text-sm font-bold tracking-tight">
-                Present Tracker
-              </span>
-              <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--surface)] border border-[var(--border)] text-[var(--muted)]">
-                {countdownLabel}
-              </span>
-            </div>
-            <p className="text-xs text-[var(--muted)] mt-0.5 truncate">
-              {activeTab === "home"
-                ? "Shared Family Overview"
-                : activeTab === "gifts"
-                  ? `${snapshot.gifts.length} gift${snapshot.gifts.length === 1 ? "" : "s"} tracked`
-                  : "Budgets, Recipients & Years"}
-            </p>
-          </div>
+    <div className="tracker-shell">
+      <header className="tracker-header">
+        <div className="tracker-header-inner">
+          <button
+            type="button"
+            onClick={() => selectTab("home")}
+            className="tracker-brand"
+          >
+            <span className="brand-mark"><GiftIcon size={21} strokeWidth={1.75} aria-hidden="true" /></span>
+            <span>Present Tracker</span>
+          </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <nav className="tracker-nav" aria-label="Tracker navigation">
+            {tabs.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => selectTab(id)}
+                aria-current={activeTab === id ? "page" : undefined}
+                className="tracker-nav-button"
+              >
+                <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+                <span>{label}</span>
+                {id === "gifts" && unvotedCount > 0 && (
+                  <span className="nav-count" aria-label={`${unvotedCount} awaiting your vote`}>
+                    {unvotedCount}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+
+          <div className="header-actions">
             {activeMember && (
               <button
                 type="button"
                 onClick={handleSwitchMember}
-                title="Switch active shopper"
-                className="flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full bg-[var(--surface)] border border-[var(--border)] text-xs font-medium"
+                disabled={snapshot.members.length < 2}
+                aria-label={snapshot.members.length > 1
+                  ? `Shopping as ${activeMember.name}. Switch shopper`
+                  : `Shopping as ${activeMember.name}`}
+                className="shopper-button"
               >
-                <span className="w-5 h-5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold flex items-center justify-center">
-                  {activeMember.initials}
+                <span className="shopper-avatar">
+                  {activeMember.initials || computeInitials(activeMember.name)}
                 </span>
-                <span>{activeMember.name}</span>
+                <span className="shopper-name">{activeMember.name}</span>
                 {snapshot.members.length > 1 && (
-                  <ArrowLeftRight
-                    className="w-3 h-3 text-[var(--muted)]"
-                    strokeWidth={1.75}
-                  />
+                  <ArrowLeftRight size={13} strokeWidth={1.75} aria-hidden="true" />
                 )}
               </button>
             )}
@@ -319,13 +336,25 @@ export function TrackerApp({
               }
               title="Lock tracker"
               aria-label="Lock tracker"
-              className="w-8 h-8 rounded-full bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-[var(--muted)]"
+              className="tracker-icon-button"
             >
-              <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <Lock size={16} strokeWidth={1.75} />
             </button>
+            {activeTab !== "home" && (
+              <button
+                type="button"
+                onClick={() => openNewSheet()}
+                className="tracker-add tracker-add-desktop"
+              >
+                <Plus size={18} />
+                <span>Add gift</span>
+              </button>
+            )}
           </div>
-        </header>
+        </div>
+      </header>
 
+      <div className="tracker-content">
         {/* Archive Year Banner (only shown when browsing a past/other year) */}
         {isArchiveView && (
           <div className="bg-[var(--surface)] border-b border-[var(--border)] px-4 py-2 flex items-center justify-between gap-2 text-xs">
@@ -352,7 +381,7 @@ export function TrackerApp({
 
         {/* Toast */}
         {toast && (
-          <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-sm bg-[var(--card)] border border-[var(--border-strong)] rounded-xl px-3.5 py-2.5 shadow-lg flex items-center justify-between text-xs">
+          <div role="status" className="fixed top-20 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-sm bg-[var(--card)] border border-[var(--border-strong)] rounded-xl px-3.5 py-2.5 shadow-lg flex items-center justify-between text-xs">
             <span className="font-medium truncate">{toast.message}</span>
             {toast.undo && (
               <button
@@ -370,21 +399,41 @@ export function TrackerApp({
         )}
 
         {/* Main Content */}
-        <main className="flex-1">
+        <main className="tracker-main">
           {activeTab === "home" && (
             <HomeTab
               settings={snapshot.settings}
+              selectedYear={selectedYear}
+              countdownLabel={countdownLabel}
+              onAddGift={() => openNewSheet()}
               activeMember={activeMember}
               recipients={snapshot.recipients}
               gifts={snapshot.gifts}
               onJumpToGifts={(status, recipientId) => {
                 setStatusFilter(status);
                 setRecipientFilter(recipientId);
-                setActiveTab("gifts");
+                selectTab("gifts");
               }}
               onQuickAddForRecipient={(recipientId) => openNewSheet(recipientId)}
-              onGoToSetup={() => setActiveTab("budgets")}
+              onGoToSetup={() => selectTab("budgets")}
             />
+          )}
+
+          {activeTab !== "home" && (
+            <div className="page-heading">
+              <div>
+                <h1>{activeTab === "gifts" ? "Gifts" : "Budgets"}</h1>
+                <p>{activeTab === "gifts"
+                  ? `${snapshot.gifts.length} gift${snapshot.gifts.length === 1 ? "" : "s"} tracked · ${selectedYear}`
+                  : `Household, recipients and seasons · ${selectedYear}`}</p>
+              </div>
+              {activeTab === "gifts" && (
+                <button type="button" onClick={() => openNewSheet()} className="tracker-add tracker-add-mobile">
+                  <Plus size={18} aria-hidden="true" />
+                  <span>Add gift</span>
+                </button>
+              )}
+            </div>
           )}
 
           {activeTab === "gifts" && (
@@ -424,63 +473,6 @@ export function TrackerApp({
           )}
         </main>
 
-        {/* Floating Quick-Add FAB */}
-        <button
-          type="button"
-          onClick={() => openNewSheet(null)}
-          aria-label="Add present or idea link"
-          className="fixed bottom-20 right-4 sm:right-[max(1rem,calc(50%-13rem))] z-30 w-14 h-14 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] shadow-lg flex items-center justify-center active:scale-95 transition"
-        >
-          <Plus className="w-6 h-6" strokeWidth={2} />
-        </button>
-
-        {/* Bottom Tab Bar */}
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 bg-[var(--card)]/95 backdrop-blur border-t border-[var(--border)] px-6 pt-2 safe-pb flex items-center justify-around">
-          <button
-            type="button"
-            onClick={() => setActiveTab("home")}
-            className={`flex flex-col items-center gap-1 px-4 py-1 rounded-xl transition ${
-              activeTab === "home"
-                ? "text-[var(--primary)] font-semibold"
-                : "text-[var(--muted)]"
-            }`}
-          >
-            <Home className="w-5 h-5" strokeWidth={1.75} />
-            <span className="text-xs">Home</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("gifts")}
-            className={`relative flex flex-col items-center gap-1 px-4 py-1 rounded-xl transition ${
-              activeTab === "gifts"
-                ? "text-[var(--primary)] font-semibold"
-                : "text-[var(--muted)]"
-            }`}
-          >
-            <GiftIcon className="w-5 h-5" strokeWidth={1.75} />
-            <span className="text-xs">Gifts</span>
-            {unvotedCount > 0 && (
-              <span className="absolute top-0 right-2 min-w-[16px] h-4 px-1 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] text-xs flex items-center justify-center font-bold">
-                {unvotedCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("budgets")}
-            className={`flex flex-col items-center gap-1 px-4 py-1 rounded-xl transition ${
-              activeTab === "budgets"
-                ? "text-[var(--primary)] font-semibold"
-                : "text-[var(--muted)]"
-            }`}
-          >
-            <Wallet className="w-5 h-5" strokeWidth={1.75} />
-            <span className="text-xs">Budgets</span>
-          </button>
-        </nav>
-
         {/* Quick-Add / Edit Bottom Sheet */}
         {sheetOpen && (
           <GiftSheet
@@ -491,6 +483,10 @@ export function TrackerApp({
             onClose={() => {
               setSheetOpen(false);
               setEditingGift(null);
+            }}
+            onSetUpRecipients={() => {
+              setSheetOpen(false);
+              selectTab("budgets");
             }}
             onSave={handleSaveGift}
             onDelete={editingGift ? handleDeleteGift : undefined}

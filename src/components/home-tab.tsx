@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Plus, Vote } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronRight, Plus, Users, Vote } from "lucide-react";
 import {
   computeInitials,
   formatMoney,
@@ -17,6 +17,9 @@ import { progressBarColor, StatusIcon } from "./status-helpers";
 
 export function HomeTab({
   settings,
+  selectedYear,
+  countdownLabel,
+  onAddGift,
   activeMember,
   recipients,
   gifts,
@@ -25,6 +28,9 @@ export function HomeTab({
   onGoToSetup,
 }: {
   settings: AppSettings;
+  selectedYear: number;
+  countdownLabel: string;
+  onAddGift: () => void;
   activeMember: Member | null;
   recipients: Recipient[];
   gifts: Gift[];
@@ -55,140 +61,117 @@ export function HomeTab({
     settings.totalBudgetCents > 0
       ? committedCents / settings.totalBudgetCents
       : 0;
-  const pct = Math.min(100, Math.round(ratio * 100));
+  const pct = Math.round(ratio * 100);
   const remainingCents = settings.totalBudgetCents - committedCents;
 
   return (
-    <div className="p-4 pb-28 space-y-4">
+    <div className="dashboard">
+      <section className="dashboard-hero" aria-labelledby="dashboard-title">
+        <div className="hero-copy">
+          <p className="hero-countdown">
+            <CalendarDays size={15} strokeWidth={1.8} aria-hidden="true" />
+            {countdownLabel}
+          </p>
+          <h1 id="dashboard-title">Christmas {selectedYear}</h1>
+          <button type="button" className="hero-add" onClick={onAddGift}>
+            <Plus size={18} aria-hidden="true" /> Add gift
+          </button>
+        </div>
+      </section>
+
+      <div className="dashboard-summary">
+        <section className="dashboard-panel budget-panel" aria-labelledby="budget-overview">
+          <div className="panel-heading">
+            <h2 id="budget-overview">Budget overview</h2>
+            <span className={`budget-balance ${remainingCents < 0 ? "over-budget" : ""}`}>
+              {remainingCents >= 0
+                ? `${formatMoney(remainingCents, settings.currencySymbol)} left`
+                : `${formatMoney(Math.abs(remainingCents), settings.currencySymbol)} over`}
+            </span>
+          </div>
+          <p className="budget-figure">
+            <strong>{formatMoney(committedCents, settings.currencySymbol)}</strong>
+            <span> of {formatMoney(settings.totalBudgetCents, settings.currencySymbol)} budget</span>
+          </p>
+          <div className="budget-track" aria-hidden="true">
+            <div className={progressBarColor(ratio)} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+          </div>
+          <div className="budget-details">
+            <span>{settings.totalBudgetCents > 0 ? `${pct}% of budget used` : "No budget set"}</span>
+            <span>{formatMoney(plannedCents, settings.currencySymbol)} in ideas</span>
+          </div>
+        </section>
+
+        <section className="dashboard-panel progress-panel" aria-labelledby="gift-progress">
+          <div className="panel-heading">
+            <h2 id="gift-progress">Gift progress</h2>
+            <button type="button" className="text-action" onClick={() => onJumpToGifts("all", "all")}>
+              View gifts <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          </div>
+          {gifts.length > 0 && (
+            <p className="progress-caption">{counts.wrapped} of {gifts.length} wrapped</p>
+          )}
+          <div className="status-grid">
+            {STATUS_ORDER.map((status) => (
+              <button
+                key={status}
+                type="button"
+                onClick={() => onJumpToGifts(status, "all")}
+                className="status-tile"
+                data-status={status}
+              >
+                <div className="status-tile-top">
+                  <strong>{counts[status]}</strong>
+                  <StatusIcon status={status} className="status-tile-icon" />
+                </div>
+                <span>{STATUS_LABELS[status]}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+
       {unvotedCount > 0 && (
         <button
           type="button"
           onClick={() => onJumpToGifts("needs_vote", "all")}
-          className="w-full bg-[var(--card)] border border-[var(--primary)] rounded-2xl p-3.5 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition"
+          className="vote-notice"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[var(--primary)] flex items-center justify-center shrink-0">
-              <Vote className="w-4 h-4" strokeWidth={1.75} />
-            </div>
-            <div>
-              <div className="text-xs font-bold">
-                {unvotedCount} idea{unvotedCount === 1 ? "" : "s"} waiting for{" "}
-                {activeMember ? `${activeMember.name}'s` : "your"} vote
-              </div>
-              <div className="text-xs text-[var(--muted)]">
-                Review links and vote Like or Pass
-              </div>
-            </div>
-          </div>
-          <ChevronRight
-            className="w-4 h-4 text-[var(--primary)] shrink-0"
-            strokeWidth={1.75}
-          />
+          <Vote size={18} strokeWidth={1.75} aria-hidden="true" />
+          <span>{unvotedCount} idea{unvotedCount === 1 ? "" : "s"} to vote on</span>
+          <ChevronRight size={17} strokeWidth={1.75} aria-hidden="true" />
         </button>
       )}
 
-      {/* Total Budget Card */}
-      <section className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="text-xs font-medium text-[var(--muted)]">
-              Total Committed Spend
-            </div>
-            <div className="text-2xl font-bold tabular-nums mt-0.5">
-              {formatMoney(committedCents, settings.currencySymbol)}{" "}
-              <span className="text-sm font-normal text-[var(--muted)]">
-                / {formatMoney(settings.totalBudgetCents, settings.currencySymbol)}
-              </span>
-            </div>
-          </div>
-          <span
-            className={`px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums border bg-[var(--surface)] ${
-              remainingCents >= 0
-                ? "border-[var(--success)] text-[var(--success)]"
-                : "border-[var(--danger)] text-[var(--danger)]"
-            }`}
-          >
-            {remainingCents >= 0
-              ? `${formatMoney(remainingCents, settings.currencySymbol)} left`
-              : `${formatMoney(Math.abs(remainingCents), settings.currencySymbol)} over`}
-          </span>
-        </div>
-
-        <div className="w-full h-2.5 rounded-full bg-[var(--surface)] overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all ${progressBarColor(ratio)}`}
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-
-        <div className="flex items-center justify-between text-xs text-[var(--muted)] tabular-nums">
-          <span>{pct}% of budget used</span>
-          <span>
-            +{formatMoney(plannedCents, settings.currencySymbol)} in Ideas
-          </span>
-        </div>
-      </section>
-
-      {/* Pipeline Strip */}
-      <section className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-            Gift Pipeline
-          </h2>
-          <button
-            type="button"
-            onClick={() => onJumpToGifts("all", "all")}
-            className="text-xs font-medium text-[var(--link)]"
-          >
-            View all ({gifts.length})
-          </button>
-        </div>
-        <div className="grid grid-cols-4 gap-2">
-          {STATUS_ORDER.map((status) => (
-            <button
-              key={status}
-              type="button"
-              onClick={() => onJumpToGifts(status, "all")}
-              className="p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-left active:scale-95 transition"
-            >
-              <div className="flex items-center justify-between">
-                <StatusIcon
-                  status={status}
-                  className="w-4 h-4 text-[var(--muted)]"
-                />
-                <span className="text-base font-bold tabular-nums">
-                  {counts[status]}
-                </span>
-              </div>
-              <div className="text-xs text-[var(--muted)] mt-1.5">
-                {STATUS_LABELS[status]}
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
       {/* Recipients List */}
-      <section className="space-y-2.5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Recipients
-        </h2>
+      <section className="recipient-section" aria-labelledby="recipient-overview">
+        <div className="panel-heading">
+          <h2 id="recipient-overview">Recipients</h2>
+          {recipients.length > 0 && (
+            <button type="button" className="text-action" onClick={onGoToSetup}>
+              Manage <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
         {recipients.length === 0 ? (
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 text-center space-y-3">
-            <p className="text-xs text-[var(--muted)]">
-              Your gift list is clean and ready. Add the people you&apos;re buying for and your household shoppers to get started.
-            </p>
+          <div className="dashboard-panel recipient-empty">
+            <div className="empty-icon"><Users size={22} strokeWidth={1.7} /></div>
+            <div>
+              <h3>Who are you shopping for?</h3>
+              <p>Add recipients to group gifts and track a budget for each person.</p>
+            </div>
             <button
               type="button"
               onClick={onGoToSetup}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
+              className="tracker-add"
             >
               <Plus className="w-3.5 h-3.5" strokeWidth={2} />
-              <span>Set up recipients &amp; budgets</span>
+              <span>Set up recipients</span>
             </button>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="recipient-grid">
             {recipients.map((r) => {
               const rGifts = gifts.filter((g) => g.recipientId === r.id);
               const spentCents = rGifts
@@ -207,23 +190,23 @@ export function HomeTab({
               return (
                 <div
                   key={r.id}
-                  className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5"
+                  className="dashboard-panel recipient-card"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => onJumpToGifts("all", r.id)}
-                      className="flex items-center gap-2.5 text-left flex-1 min-w-0"
+                      className="recipient-link"
                     >
-                      <div className="w-10 h-10 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-xs font-bold shrink-0">
+                      <div className="recipient-avatar" data-group={r.groupLabel}>
                         {computeInitials(r.name)}
                       </div>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-semibold truncate">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-sm font-semibold wrap-anywhere">
                             {r.name}
                           </span>
-                          <span className="px-1.5 py-0.5 rounded text-xs bg-[var(--surface)] text-[var(--muted)]">
+                          <span className="recipient-group">
                             {r.groupLabel}
                           </span>
                         </div>
@@ -239,14 +222,14 @@ export function HomeTab({
                       type="button"
                       onClick={() => onQuickAddForRecipient(r.id)}
                       aria-label={`Add gift for ${r.name}`}
-                      className="w-9 h-9 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center shrink-0"
+                      className="tracker-icon-button shrink-0"
                     >
                       <Plus className="w-4 h-4" strokeWidth={1.75} />
                     </button>
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex justify-between text-xs tabular-nums">
+                    <div className="flex flex-wrap justify-between gap-x-2 text-xs tabular-nums">
                       <span className="font-medium">
                         {formatMoney(spentCents, settings.currencySymbol)} spent
                       </span>

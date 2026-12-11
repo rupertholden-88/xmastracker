@@ -10,7 +10,7 @@ export function GET() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#15803d",
+          background: "#235442",
           borderRadius: 40,
         }}
       >

@@ -122,10 +122,10 @@ export function BudgetsTab({
   }
 
   return (
-    <div className="p-4 pb-28 space-y-4">
+    <div className="budget-settings">
       {/* Total Budget & Currency */}
-      <section className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
-        <h2 className="text-sm font-semibold">Household Xmas Budget</h2>
+      <section className="dashboard-panel space-y-4">
+        <h2 className="settings-heading">Household budget</h2>
         <div className="flex items-center gap-2">
           <select
             value={currency}
@@ -139,6 +139,7 @@ export function BudgetsTab({
           </select>
           <input
             type="number"
+            aria-label="Household budget"
             min="0"
             step="1"
             inputMode="decimal"
@@ -158,10 +159,10 @@ export function BudgetsTab({
       </section>
 
       {/* Recipients & Caps */}
-      <section className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+      <section className="dashboard-panel space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Recipients</h2>
-          <span className="text-xs text-[var(--muted)]">Edit cap inline</span>
+          <h2 className="settings-heading">Recipients</h2>
+          <span className="text-xs text-[var(--muted)]">Budget per person</span>
         </div>
 
         <div className="space-y-2.5">
@@ -185,6 +186,7 @@ export function BudgetsTab({
                 </span>
                 <input
                   type="number"
+                  aria-label={`Budget for ${r.name}`}
                   min="0"
                   step="1"
                   inputMode="decimal"
@@ -222,8 +224,9 @@ export function BudgetsTab({
               value={newRecipientName}
               onChange={(e) => setNewRecipientName(e.target.value)}
               placeholder="Name"
+              aria-label="Recipient name"
               required
-              className="px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-base sm:text-xs"
+              className="min-w-0 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-base sm:text-xs"
             />
             <input
               type="number"
@@ -232,11 +235,13 @@ export function BudgetsTab({
               value={newRecipientBudget}
               onChange={(e) => setNewRecipientBudget(e.target.value)}
               placeholder={`Budget (${settings.currencySymbol})`}
-              className="px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-base sm:text-xs tabular-nums"
+              aria-label="Recipient budget"
+              className="min-w-0 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-base sm:text-xs tabular-nums"
             />
           </div>
           <div className="flex gap-2">
             <select
+              aria-label="Recipient group"
               value={newRecipientGroup}
               onChange={(e) => setNewRecipientGroup(e.target.value)}
               className="flex-1 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs font-medium"
@@ -256,9 +261,9 @@ export function BudgetsTab({
         </form>
       </section>
 
-      {/* Household Shoppers */}
-      <section className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
-        <h2 className="text-sm font-semibold">Household Shoppers</h2>
+      {/* Household shoppers */}
+      <section className="dashboard-panel space-y-4">
+        <h2 className="settings-heading">Household shoppers</h2>
         <div className="flex flex-wrap gap-2">
           {members.map((m) => (
             <div
@@ -308,10 +313,10 @@ export function BudgetsTab({
         </form>
       </section>
 
-      {/* Organise by Year */}
-      <section className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+      {/* Years */}
+      <section className="dashboard-panel space-y-4">
         <div>
-          <h2 className="text-sm font-semibold">Organise by Year</h2>
+          <h2 className="settings-heading">Years</h2>
           <p className="text-xs text-[var(--muted)] mt-0.5">
             Switch between past and future Christmases or roll your recipients into a new year.
           </p>
@@ -371,10 +376,10 @@ export function BudgetsTab({
       </section>
 
       {/* Install PWA & Storage Status */}
-      <section className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-2.5">
+      <section className="dashboard-panel space-y-3">
         <div className="flex items-center gap-2">
           <Smartphone className="w-4 h-4 text-[var(--primary)]" strokeWidth={1.75} />
-          <h2 className="text-sm font-semibold">Install on Mobile (PWA)</h2>
+          <h2 className="settings-heading">Install on mobile</h2>
         </div>
         <p className="text-xs text-[var(--muted)] leading-relaxed">
           <strong>iPhone Safari:</strong> Tap <em>Share</em> →{" "}
