@@ -360,6 +360,7 @@ export function TrackerApp({
                 setActiveTab("gifts");
               }}
               onQuickAddForRecipient={(recipientId) => openNewSheet(recipientId)}
+              onGoToSetup={() => setActiveTab("budgets")}
             />
           )}
 

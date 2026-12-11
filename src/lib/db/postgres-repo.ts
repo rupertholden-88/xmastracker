@@ -103,6 +103,21 @@ async function runBootstrap(): Promise<void> {
     );
   `;
 
+  // Remove legacy placeholder demo seed rows if present (leaves any user-created data untouched)
+  await sql`
+    DELETE FROM recipients
+    WHERE id IN (
+      '33333333-3333-4333-8333-333333333331',
+      '33333333-3333-4333-8333-333333333332',
+      '33333333-3333-4333-8333-333333333333',
+      '33333333-3333-4333-8333-333333333334'
+    );
+  `;
+  await sql`
+    DELETE FROM members
+    WHERE id = '22222222-2222-4222-8222-222222222222' AND name = 'Sarah';
+  `;
+
   const existingSettings = await db.select().from(schema.appSettings).limit(1);
   if (existingSettings.length === 0) {
     const seed = createStarterSeed(DEFAULT_YEAR);
@@ -112,7 +127,7 @@ async function runBootstrap(): Promise<void> {
       .onConflictDoNothing();
 
     const existingMembers = await db.select().from(schema.members).limit(1);
-    if (existingMembers.length === 0) {
+    if (existingMembers.length === 0 && seed.members.length > 0) {
       await db.insert(schema.members).values(
         seed.members.map((m) => ({
           id: m.id,
@@ -120,40 +135,6 @@ async function runBootstrap(): Promise<void> {
           initials: m.initials,
         }))
       );
-      await db.insert(schema.recipients).values(
-        seed.recipients.map((r) => ({
-          id: r.id,
-          year: r.year,
-          name: r.name,
-          groupLabel: r.groupLabel,
-          budgetCents: r.budgetCents,
-          sortOrder: r.sortOrder,
-        }))
-      );
-      await db.insert(schema.gifts).values(
-        seed.gifts.map((g) => ({
-          id: g.id,
-          year: g.year,
-          recipientId: g.recipientId,
-          title: g.title,
-          status: g.status,
-          priceCents: g.priceCents,
-          store: g.store,
-          url: g.url,
-          notes: g.notes,
-          hidingSpot: g.hidingSpot,
-          needsVote: g.needsVote,
-          updatedByMemberId: g.updatedByMemberId,
-        }))
-      );
-      for (const g of seed.gifts) {
-        for (const [memberId, vote] of Object.entries(g.votes)) {
-          await db
-            .insert(schema.giftVotes)
-            .values({ giftId: g.id, memberId, vote })
-            .onConflictDoNothing();
-        }
-      }
     }
   }
 }

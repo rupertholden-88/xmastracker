@@ -22,6 +22,7 @@ export function HomeTab({
   gifts,
   onJumpToGifts,
   onQuickAddForRecipient,
+  onGoToSetup,
 }: {
   settings: AppSettings;
   activeMember: Member | null;
@@ -29,6 +30,7 @@ export function HomeTab({
   gifts: Gift[];
   onJumpToGifts: (statusFilter: string, recipientId: string) => void;
   onQuickAddForRecipient: (recipientId: string) => void;
+  onGoToSetup: () => void;
 }) {
   const counts: Record<GiftStatus, number> = {
     idea: 0,
@@ -172,8 +174,18 @@ export function HomeTab({
           Recipients
         </h2>
         {recipients.length === 0 ? (
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 text-center text-xs text-[var(--muted)]">
-            No recipients yet for {settings.activeYear}. Add someone on the Budgets tab.
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 text-center space-y-3">
+            <p className="text-xs text-[var(--muted)]">
+              Your {settings.activeYear} list is clean and ready. Add the people you&apos;re buying for and your household shoppers to get started.
+            </p>
+            <button
+              type="button"
+              onClick={onGoToSetup}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
+            >
+              <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+              <span>Set up recipients &amp; budgets</span>
+            </button>
           </div>
         ) : (
           <div className="space-y-2.5">
