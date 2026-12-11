@@ -1,0 +1,110 @@
+export type GiftStatus = "idea" | "bought" | "arrived" | "wrapped";
+export type VoteValue = "like" | "dislike";
+
+export const STATUS_ORDER: GiftStatus[] = ["idea", "bought", "arrived", "wrapped"];
+
+export const STATUS_LABELS: Record<GiftStatus, string> = {
+  idea: "Idea",
+  bought: "Bought",
+  arrived: "Arrived",
+  wrapped: "Wrapped",
+};
+
+export interface AppSettings {
+  id: number;
+  activeYear: number;
+  currencySymbol: string;
+  totalBudgetCents: number;
+}
+
+export interface Member {
+  id: string;
+  name: string;
+  initials: string;
+  createdAt: string;
+}
+
+export interface Recipient {
+  id: string;
+  year: number;
+  name: string;
+  groupLabel: string;
+  budgetCents: number;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface GiftVote {
+  giftId: string;
+  memberId: string;
+  vote: VoteValue;
+  updatedAt: string;
+}
+
+export interface Gift {
+  id: string;
+  year: number;
+  recipientId: string;
+  title: string;
+  status: GiftStatus;
+  priceCents: number;
+  store: string;
+  url: string;
+  notes: string;
+  hidingSpot: string;
+  needsVote: boolean;
+  updatedByMemberId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  votes: Record<string, VoteValue>;
+}
+
+export interface TrackerSnapshot {
+  settings: AppSettings;
+  availableYears: number[];
+  members: Member[];
+  recipients: Recipient[];
+  gifts: Gift[];
+  storageMode: "postgres" | "local";
+}
+
+export function formatMoney(cents: number, currency = "£"): string {
+  const amount = (Number(cents) || 0) / 100;
+  const formatted = amount % 1 === 0 ? amount.toFixed(0) : amount.toFixed(2);
+  return `${currency}${formatted}`;
+}
+
+export function extractDomain(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
+    return parsed.hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+export function formatStoreFromDomain(domain: string): string {
+  if (!domain) return "";
+  const root = domain.split(".")[0] || domain;
+  return root.charAt(0).toUpperCase() + root.slice(1);
+}
+
+export function computeInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+export function giftNeedsMemberVote(gift: Gift, memberId: string | null): boolean {
+  if (!memberId) return false;
+  if (gift.status !== "idea" || !gift.needsVote) return false;
+  return !gift.votes[memberId];
+}
+
+export function giftIsAgreedIdea(gift: Gift, members: Member[]): boolean {
+  if (gift.status !== "idea" || !gift.needsVote || members.length === 0) return false;
+  return members.every((m) => gift.votes[m.id] === "like");
+}
