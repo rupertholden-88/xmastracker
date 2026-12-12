@@ -100,6 +100,12 @@ export function isAmazonDomain(domain: string): boolean {
   return /(?:^|\.)amazon\.(?:co\.(?:uk|jp|za)|com(?:\.(?:au|be|br|mx|tr|sg))?|ca|de|es|fr|ie|in|it|nl|pl|se|ae|sa|eg)$/i.test(domain);
 }
 
+export function amazonUkPriceHistoryUrl(url: URL | null): string {
+  if (!url || extractDomain(url.href) !== "amazon.co.uk") return "";
+  const asin = url.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([a-z0-9]{10})(?:\/|$)/i)?.[1];
+  return asin ? `https://uk.camelcamelcamel.com/product/${asin.toUpperCase()}` : "";
+}
+
 export function formatStoreFromDomain(domain: string): string {
   if (!domain) return "";
   if (isAmazonDomain(domain) || domain === "amzn.to" || domain === "amzn.eu" || domain === "a.co") {

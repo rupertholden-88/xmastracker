@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { fetchLinkPreviewAction } from "@/app/actions";
 import type { LinkPreviewResult } from "@/lib/link-preview";
 import {
+  amazonUkPriceHistoryUrl,
   extractDomain,
   formatStoreFromDomain,
   parseProductUrl,
@@ -64,10 +65,12 @@ export function GiftSheet({
   const [previewPending, setPreviewPending] = useState(false);
   const [previewMessage, setPreviewMessage] = useState("");
   const [trackedPrice, setTrackedPrice] = useState<LinkPreviewResult["trackedPrice"]>();
+  const [resolvedHistoryUrl, setResolvedHistoryUrl] = useState("");
   const differenceFromAverage = trackedPrice?.average && Number(trackedPrice.average) > 0
     ? Math.round((Number(trackedPrice.amount) / Number(trackedPrice.average) - 1) * 100)
     : undefined;
   const productLink = parseProductUrl(url);
+  const historyUrl = resolvedHistoryUrl || amazonUkPriceHistoryUrl(productLink);
   const linkedStore = formatStoreFromDomain(extractDomain(url));
   const previewRequest = useRef(0);
   const lastPreviewUrl = useRef(parseProductUrl(gift?.url || "")?.href || "");
@@ -89,6 +92,7 @@ export function GiftSheet({
     setPreviewPending(false);
     setPreviewMessage("");
     setTrackedPrice(undefined);
+    setResolvedHistoryUrl("");
   }
 
   async function handleFetchPreview(rawUrl: string, retry = false) {
@@ -106,6 +110,7 @@ export function GiftSheet({
     setPreviewPending(true);
     setPreviewMessage("");
     setTrackedPrice(undefined);
+    setResolvedHistoryUrl("");
     try {
       const info = await fetchLinkPreviewAction(candidate.href);
       if (request !== previewRequest.current) return;
@@ -117,6 +122,7 @@ export function GiftSheet({
       const canUseEstimate = currency === "GBP" && estimate;
       const price = (priceMatches ? info.price : "") || (canUseEstimate && estimate.recent ? estimate.amount : "");
       setTrackedPrice(estimate);
+      setResolvedHistoryUrl(info.historyUrl || "");
       if (info.title) setTitle((current) => current.trim() ? current : info.title);
       if (info.store) setStore((current) => current.trim() ? current : info.store);
       if (price) setPriceStr((current) => current.trim() ? current : price);
@@ -125,6 +131,12 @@ export function GiftSheet({
         setPreviewMessage(estimate.recent && currency === "GBP"
           ? "Price from CamelCamelCamel. Check Amazon before buying."
           : "CamelCamelCamel has a recorded price. Check Amazon for today’s price.");
+      } else if (info.historyIssue === "request-failed") {
+        setPreviewMessage("Amazon’s price was unavailable and the tracker couldn’t load CamelCamelCamel. Open price history to check it directly.");
+      } else if (info.historyIssue === "page-unreadable") {
+        setPreviewMessage("The tracker couldn’t read the CamelCamelCamel page. Open price history to check it directly.");
+      } else if (info.historyIssue === "no-price") {
+        setPreviewMessage("CamelCamelCamel returned the item without a dated new price. Open the listing to check the price.");
       } else if (!price && !info.price && (info.store === "Amazon" || linkedStore === "Amazon")) {
         setPreviewMessage(info.source === "link"
           ? "Suggested name from the link. Open Amazon to confirm it and enter the price."
@@ -373,6 +385,11 @@ export function GiftSheet({
                 <button type="button" className="gift-import" onClick={() => setPriceStr(trackedPrice.amount)}>
                   Use £{trackedPrice.amount} as estimate
                 </button>
+              )}
+              {historyUrl && !trackedPrice && !previewPending && (
+                <a href={historyUrl} target="_blank" rel="noopener noreferrer" className="text-xs underline">
+                  Open price history
+                </a>
               )}
               {productLink && !previewPending && !priceStr.trim() && (
                 <a

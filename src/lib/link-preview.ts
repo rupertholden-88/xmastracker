@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { extractDomain, formatStoreFromDomain, isAmazonDomain, parseProductUrl } from "./types";
+import { amazonUkPriceHistoryUrl, extractDomain, formatStoreFromDomain, isAmazonDomain, parseProductUrl } from "./types";
 
 export interface LinkPreviewResult {
   url: string;
@@ -8,6 +8,8 @@ export interface LinkPreviewResult {
   price: string;
   priceCurrency: string;
   source: "page" | "link" | "unavailable";
+  historyUrl?: string;
+  historyIssue?: "request-failed" | "page-unreadable" | "no-price";
   trackedPrice?: {
     amount: string;
     checkedOn: string;
@@ -218,36 +220,42 @@ function camelPriceComparison(html: string, offer: "amazon" | "new", amount: str
 }
 
 async function addAmazonUkPriceHistory(url: URL, result: LinkPreviewResult): Promise<LinkPreviewResult> {
-  if (result.price || extractDomain(url.href) !== "amazon.co.uk") return result;
-  const asin = url.pathname.match(/\/(?:dp|gp\/product)\/([a-z0-9]{10})(?:\/|$)/i)?.[1];
-  if (!asin) return result;
+  const historyUrl = amazonUkPriceHistoryUrl(url);
+  if (!historyUrl) return result;
+  const withHistory = { ...result, historyUrl };
+  if (result.price) return withHistory;
 
-  const historyUrl = `https://uk.camelcamelcamel.com/product/${asin.toUpperCase()}`;
   try {
     const response = await fetch(historyUrl, {
-      signal: AbortSignal.timeout(3500),
-      redirect: "error",
+      cache: "no-store",
+      headers: { Accept: "text/html,application/xhtml+xml" },
+      signal: AbortSignal.timeout(5000),
+      redirect: "manual",
     });
     if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) {
       await response.body?.cancel();
-      return result;
+      console.warn("CamelCamelCamel price lookup returned HTTP", response.status);
+      return { ...withHistory, historyIssue: response.ok ? "page-unreadable" : "request-failed" };
     }
 
     const html = await readHtml(response);
-    if (!html.includes(`href="${historyUrl}"`)) return result;
+    const matchesProduct = Array.from(html.matchAll(/<(?:link|meta)\b[^>]*>/gi), ([tag]) => attributes(tag))
+      .some((attrs) => (attrs.get("rel") === "canonical" && attrs.get("href") === historyUrl) ||
+        (attrs.get("property") === "og:url" && attrs.get("content") === historyUrl));
+    if (!matchesProduct) return { ...withHistory, historyIssue: "page-unreadable" };
     const details = pageDetails(html, "uk.camelcamelcamel.com");
     const resultWithTitle = details.title && result.source !== "page"
-      ? { ...result, title: details.title.slice(0, 140), source: "page" as const }
-      : result;
+      ? { ...withHistory, title: details.title.slice(0, 140), source: "page" as const }
+      : withHistory;
     const [, rawPrice, seller, checkedOn] = html.match(
       /<span\b[^>]*class="[^"]*\bbgp\b[^"]*"[^>]*>\s*([^<]+)<\/span>\s*<br\s*\/?\s*>\s*<span\b[^>]*class="price-type-label"[^>]*>(Amazon|3rd Party New) Price<\/span>\s*<br\s*\/?\s*>\s*<span\b[^>]*class="pricing-date"[^>]*>as of ([A-Z][a-z]{2} \d{1,2}, \d{4})\b/
     ) || [];
-    if (!rawPrice) return resultWithTitle;
+    if (!rawPrice) return { ...resultWithTitle, historyIssue: "no-price" };
     const amount = trackedGbpAmount(rawPrice);
     const checkedAt = Date.parse(`${checkedOn} UTC`);
     const age = Date.now() - checkedAt;
     if (!amount || !Number.isFinite(age) || age < 0) {
-      return resultWithTitle;
+      return { ...resultWithTitle, historyIssue: "no-price" };
     }
     return {
       ...resultWithTitle,
@@ -260,8 +268,9 @@ async function addAmazonUkPriceHistory(url: URL, result: LinkPreviewResult): Pro
         ...camelPriceComparison(html, seller === "Amazon" ? "amazon" : "new", amount),
       },
     };
-  } catch {
-    return result;
+  } catch (error) {
+    console.warn("CamelCamelCamel price lookup failed", error instanceof Error ? error.name : "UnknownError");
+    return { ...withHistory, historyIssue: "request-failed" };
   }
 }
 
@@ -277,6 +286,7 @@ export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreviewResul
   try {
     for (let hop = 0; hop <= 4 && isStorefrontUrl(current); hop++) {
       const res = await fetch(current, {
+        cache: "no-store",
         signal,
         headers: {
           "User-Agent": "Mozilla/5.0 (compatible; XmasPresentTracker/1.0)",
