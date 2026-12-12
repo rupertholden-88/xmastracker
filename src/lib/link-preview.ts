@@ -8,6 +8,15 @@ export interface LinkPreviewResult {
   price: string;
   priceCurrency: string;
   source: "page" | "link" | "unavailable";
+  trackedPrice?: {
+    amount: string;
+    checkedOn: string;
+    seller: "Amazon" | "third-party seller";
+    recent: boolean;
+    url: string;
+    lowest?: string;
+    average?: string;
+  };
 }
 
 const MAX_HTML_BYTES = 1_000_000;
@@ -66,7 +75,28 @@ function offerPrice(value: unknown): { price: string; priceCurrency: string } {
     : { price: "", priceCurrency: "" };
 }
 
-function pageDetails(html: string, amazon: boolean) {
+function amazonOfferPrice(html: string, domain: string) {
+  const prices = new Set<string>();
+  const priceCurrency = domain === "amazon.co.uk" ? "GBP" : domain === "amazon.com" ? "USD" : "";
+  if (!priceCurrency) return { price: "", priceCurrency: "" };
+
+  const symbol = priceCurrency === "GBP" ? "£" : "$";
+  for (const [, wrapper, child, value] of html.matchAll(/<span\b([^>]*)>\s*<span\b([^>]*)>([^<]+)<\/span>/gi)) {
+    const wrapperClasses = attributes(wrapper).get("class")?.split(/\s+/) || [];
+    if (!wrapperClasses.includes("a-price") || !wrapperClasses.includes("priceToPay")) continue;
+    if (!attributes(child).get("class")?.split(/\s+/).includes("a-offscreen")) continue;
+    const amount = decodeHtml(value);
+    if (!amount.startsWith(symbol)) continue;
+    const digits = amount.slice(symbol.length).trim();
+    if (/^(?:\d+|\d{1,3}(?:,\d{3})+)\.\d{2}$/.test(digits)) {
+      prices.add(digits.replaceAll(",", ""));
+    }
+  }
+  const price = prices.size === 1 ? [...prices][0] : "";
+  return { price, priceCurrency: price ? priceCurrency : "" };
+}
+
+function pageDetails(html: string, domain: string) {
   const metadata = new Map<string, string>();
   for (const [tag] of html.matchAll(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
     const attrs = attributes(tag);
@@ -90,7 +120,7 @@ function pageDetails(html: string, amazon: boolean) {
   const product = products.size === 1 ? products.values().next().value : undefined;
   const structuredPrice = offerPrice(product?.offers);
   const pageTitle = decodeHtml(html.match(/<title\b[^>]*>([^<]*)<\/title>/i)?.[1] || "");
-  const amazonTitle = amazon
+  const amazonTitle = isAmazonDomain(domain)
     ? decodeHtml(html.match(/<span\b[^>]*\bid=["']productTitle["'][^>]*>([^<]+)<\/span>/i)?.[1] || "")
     : "";
   const title = amazonTitle || (typeof product?.name === "string" ? product.name.trim() : "") ||
@@ -98,11 +128,15 @@ function pageDetails(html: string, amazon: boolean) {
 
   const fallbackPrice = cleanPrice(meta("product:price:amount", "og:price:amount", "price"));
   const fallbackCurrency = meta("product:price:currency", "og:price:currency", "pricecurrency").toUpperCase();
+  const offer = structuredPrice.price
+    ? structuredPrice
+    : fallbackPrice
+      ? { price: fallbackPrice, priceCurrency: fallbackCurrency }
+      : amazonOfferPrice(amazonTitle ? html : "", domain);
   return {
     title: /^(?:robot check|just a moment\.?\.?\.?|access denied|attention required|amazon(?:\.[a-z.]+)?(?:\s*[:–-]\s*sign[ -]?in)?)$/i.test(title) ? "" : title,
     store: meta("og:site_name"),
-    price: structuredPrice.price || fallbackPrice,
-    priceCurrency: structuredPrice.price ? structuredPrice.priceCurrency : fallbackCurrency,
+    ...offer,
   };
 }
 
@@ -155,6 +189,82 @@ function isStorefrontUrl(url: URL): boolean {
     !/\.(?:localhost|local|internal)$/.test(host.replace(/\.$/, ""));
 }
 
+function trackedGbpAmount(value: string): string {
+  const display = decodeHtml(value);
+  return /^£(?:\d+|\d{1,3}(?:,\d{3})+)\.\d{2}$/.test(display)
+    ? display.slice(1).replaceAll(",", "")
+    : "";
+}
+
+function camelPriceComparison(html: string, offer: "amazon" | "new", amount: string) {
+  const table = html.match(/<div\b[^>]*class="[^"]*\bcamelegend\b[^"]*"[^>]*>\s*<table\b[^>]*>([\s\S]*?)<\/table>/i)?.[1];
+  if (!table) return {};
+
+  const headers = Array.from(table.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi),
+    ([, content]) => decodeHtml(content.replace(/<[^>]*>/g, "")));
+  const row = Array.from(table.matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/gi))
+    .find(([, attrs]) => attributes(attrs).get("data-field") === offer);
+  if (!row) return {};
+
+  const cells = Array.from(row[2].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi),
+    ([, content]) => trackedGbpAmount(content.replace(/<small\b[^>]*>[\s\S]*?<\/small>/gi, "")));
+  const currentColumn = headers.findIndex((header) => /^Current(?:\s*\+)?$/i.test(header));
+  if (cells[currentColumn] !== amount) return {};
+
+  return {
+    lowest: cells[headers.indexOf("Lowest Ever")] || undefined,
+    average: cells[headers.indexOf("Average")] || undefined,
+  };
+}
+
+async function addAmazonUkPriceHistory(url: URL, result: LinkPreviewResult): Promise<LinkPreviewResult> {
+  if (result.price || extractDomain(url.href) !== "amazon.co.uk") return result;
+  const asin = url.pathname.match(/\/(?:dp|gp\/product)\/([a-z0-9]{10})(?:\/|$)/i)?.[1];
+  if (!asin) return result;
+
+  const historyUrl = `https://uk.camelcamelcamel.com/product/${asin.toUpperCase()}`;
+  try {
+    const response = await fetch(historyUrl, {
+      signal: AbortSignal.timeout(3500),
+      redirect: "error",
+    });
+    if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) {
+      await response.body?.cancel();
+      return result;
+    }
+
+    const html = await readHtml(response);
+    if (!html.includes(`href="${historyUrl}"`)) return result;
+    const details = pageDetails(html, "uk.camelcamelcamel.com");
+    const resultWithTitle = details.title && result.source !== "page"
+      ? { ...result, title: details.title.slice(0, 140), source: "page" as const }
+      : result;
+    const [, rawPrice, seller, checkedOn] = html.match(
+      /<span\b[^>]*class="[^"]*\bbgp\b[^"]*"[^>]*>\s*([^<]+)<\/span>\s*<br\s*\/?\s*>\s*<span\b[^>]*class="price-type-label"[^>]*>(Amazon|3rd Party New) Price<\/span>\s*<br\s*\/?\s*>\s*<span\b[^>]*class="pricing-date"[^>]*>as of ([A-Z][a-z]{2} \d{1,2}, \d{4})\b/
+    ) || [];
+    if (!rawPrice) return resultWithTitle;
+    const amount = trackedGbpAmount(rawPrice);
+    const checkedAt = Date.parse(`${checkedOn} UTC`);
+    const age = Date.now() - checkedAt;
+    if (!amount || !Number.isFinite(age) || age < 0) {
+      return resultWithTitle;
+    }
+    return {
+      ...resultWithTitle,
+      trackedPrice: {
+        amount,
+        checkedOn,
+        seller: seller === "Amazon" ? "Amazon" : "third-party seller",
+        recent: age < 7 * 24 * 60 * 60 * 1000 && !html.includes("Price over 7 days old"),
+        url: historyUrl,
+        ...camelPriceComparison(html, seller === "Amazon" ? "amazon" : "new", amount),
+      },
+    };
+  } catch {
+    return result;
+  }
+}
+
 export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreviewResult> {
   const parsed = parseProductUrl(rawUrl);
   if (!parsed) {
@@ -196,20 +306,20 @@ export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreviewResul
         await res.body?.cancel();
         break;
       }
-      const details = pageDetails(await readHtml(res), isAmazonDomain(extractDomain(current.href)));
+      const details = pageDetails(await readHtml(res), extractDomain(current.href));
       const title = details.title.slice(0, 140);
-      return {
+      return addAmazonUkPriceHistory(current, {
         ...fallback,
         title: title || fallback.title,
         store: (details.store || fallback.store).slice(0, 60),
         price: details.price,
         priceCurrency: details.priceCurrency,
         source: title ? "page" : fallback.source,
-      };
+      });
     }
   } catch {
     // The pasted link can still be saved when the retailer does not return readable HTML.
   }
 
-  return fallback;
+  return addAmazonUkPriceHistory(current, fallback);
 }

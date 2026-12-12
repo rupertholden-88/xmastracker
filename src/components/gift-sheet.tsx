@@ -3,6 +3,7 @@
 import { ChevronDown, Link2, Loader2, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fetchLinkPreviewAction } from "@/app/actions";
+import type { LinkPreviewResult } from "@/lib/link-preview";
 import {
   extractDomain,
   formatStoreFromDomain,
@@ -62,6 +63,12 @@ export function GiftSheet({
   const [notes, setNotes] = useState(gift?.notes || "");
   const [previewPending, setPreviewPending] = useState(false);
   const [previewMessage, setPreviewMessage] = useState("");
+  const [trackedPrice, setTrackedPrice] = useState<LinkPreviewResult["trackedPrice"]>();
+  const differenceFromAverage = trackedPrice?.average && Number(trackedPrice.average) > 0
+    ? Math.round((Number(trackedPrice.amount) / Number(trackedPrice.average) - 1) * 100)
+    : undefined;
+  const productLink = parseProductUrl(url);
+  const linkedStore = formatStoreFromDomain(extractDomain(url));
   const previewRequest = useRef(0);
   const lastPreviewUrl = useRef(parseProductUrl(gift?.url || "")?.href || "");
   const [saving, setSaving] = useState(false);
@@ -81,6 +88,7 @@ export function GiftSheet({
     lastPreviewUrl.current = "";
     setPreviewPending(false);
     setPreviewMessage("");
+    setTrackedPrice(undefined);
   }
 
   async function handleFetchPreview(rawUrl: string, retry = false) {
@@ -97,6 +105,7 @@ export function GiftSheet({
     setUrl(candidate.href);
     setPreviewPending(true);
     setPreviewMessage("");
+    setTrackedPrice(undefined);
     try {
       const info = await fetchLinkPreviewAction(candidate.href);
       if (request !== previewRequest.current) return;
@@ -104,12 +113,23 @@ export function GiftSheet({
       const currency = currencySymbol === "£" ? "GBP" : currencySymbol === "€" ? "EUR" :
         currencySymbol === "$" ? "USD" : "";
       const priceMatches = !info.priceCurrency || !currency || info.priceCurrency === currency;
-      const price = priceMatches ? info.price : "";
+      const estimate = info.trackedPrice;
+      const canUseEstimate = currency === "GBP" && estimate;
+      const price = (priceMatches ? info.price : "") || (canUseEstimate && estimate.recent ? estimate.amount : "");
+      setTrackedPrice(estimate);
       if (info.title) setTitle((current) => current.trim() ? current : info.title);
       if (info.store) setStore((current) => current.trim() ? current : info.store);
       if (price) setPriceStr((current) => current.trim() ? current : price);
 
-      if (info.source === "link") {
+      if (estimate) {
+        setPreviewMessage(estimate.recent && currency === "GBP"
+          ? "Price from CamelCamelCamel. Check Amazon before buying."
+          : "CamelCamelCamel has a recorded price. Check Amazon for today’s price.");
+      } else if (!price && !info.price && (info.store === "Amazon" || linkedStore === "Amazon")) {
+        setPreviewMessage(info.source === "link"
+          ? "Suggested name from the link. Open Amazon to confirm it and enter the price."
+          : "Amazon’s price couldn’t be imported. Open the listing to check it and enter the price.");
+      } else if (info.source === "link") {
         setPreviewMessage(price
           ? "Suggested name from the link. Check it against the product page."
           : "Suggested name from the link. Check it against the product page and enter the price.");
@@ -332,7 +352,38 @@ export function GiftSheet({
               </div>
               <div role="status">
                 {previewMessage && <p className="text-xs leading-relaxed text-[var(--muted)]">{previewMessage}</p>}
+                {trackedPrice && (
+                  <p className="text-xs leading-relaxed text-[var(--muted)]">
+                    £{trackedPrice.amount} · {trackedPrice.seller} · {trackedPrice.checkedOn} ·{" "}
+                    <a href={trackedPrice.url} target="_blank" rel="noopener noreferrer" className="underline">
+                      Price history
+                    </a>
+                  </p>
+                )}
+                {trackedPrice && (trackedPrice.average || trackedPrice.lowest) && (
+                  <p className="text-xs leading-relaxed text-[var(--muted)]">
+                    {differenceFromAverage === 0 && `Around the tracked average (£${trackedPrice.average}). `}
+                    {differenceFromAverage !== undefined && differenceFromAverage !== 0 &&
+                      `${Math.abs(differenceFromAverage)}% ${differenceFromAverage < 0 ? "below" : "above"} the tracked average (£${trackedPrice.average}). `}
+                    {trackedPrice.lowest && `Lowest tracked price £${trackedPrice.lowest}.`}
+                  </p>
+                )}
               </div>
+              {trackedPrice && !trackedPrice.recent && currencySymbol === "£" && !priceStr.trim() && (
+                <button type="button" className="gift-import" onClick={() => setPriceStr(trackedPrice.amount)}>
+                  Use £{trackedPrice.amount} as estimate
+                </button>
+              )}
+              {productLink && !previewPending && !priceStr.trim() && (
+                <a
+                  href={productLink.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs underline"
+                >
+                  {linkedStore === "Amazon" ? "Open Amazon listing" : "Open product listing"}
+                </a>
+              )}
             </div>
 
             <details className="gift-details" open={Boolean(gift?.store || gift?.hidingSpot || gift?.notes)}>
